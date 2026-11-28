@@ -1,1 +1,237 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101010"><title>YAKOOT | Store</title></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YAKOOT STORE</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0c0c0c;color:#eee;font-family:Arial,sans-serif}
+header{background:#111;padding:20px;text-align:center;border-bottom:1px solid #b89a52}
+.logo{font-size:32px;font-weight:bold;color:#d4b46a;letter-spacing:4px}
+header p{color:#aaa;font-size:12px;margin:6px}
+nav{display:flex;justify-content:center;gap:10px;padding:15px;flex-wrap:wrap}
+button{background:#c5a45d;color:#111;border:0;padding:11px 17px;border-radius:7px;cursor:pointer;font-weight:bold}
+button:hover{opacity:.85}
+nav button{background:#222;color:#d5b66e}
+.hero{padding:35px 15px;text-align:center;background:linear-gradient(140deg,#171717,#282319)}
+.hero h1{color:#d4b46a;font-size:27px}
+.hero p{color:#bbb}
+.search{display:block;margin:15px auto;padding:13px;width:90%;max-width:450px;background:#1a1a1a;border:1px solid #555;color:white;border-radius:8px}
+.categories{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:10px}
+.categories button{background:#222;color:#d4b46a}
+.products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px}
+.card{background:#191919;border:1px solid #333;border-radius:10px;overflow:hidden}
+.card img{width:100%;aspect-ratio:1/1;object-fit:cover;background:#242424}
+.card .info{padding:10px}
+.card h3{font-size:15px;margin:5px 0}
+.price{color:#d4b46a;font-weight:bold;margin:10px 0}
+.card button{width:100%;font-size:13px}
+section{padding:10px}
+.cart{margin:15px;background:#171717;padding:15px;border:1px solid #444;border-radius:10px}
+.cart h2{color:#d4b46a}
+.cart-item{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #333}
+.cart-item button{padding:5px 10px}
+.total{font-size:18px;color:#d4b46a;font-weight:bold;margin:15px 0}
+input,textarea,select{padding:12px;border-radius:7px;border:1px solid #444;background:#222;color:white;width:100%;margin:6px 0}
+footer{text-align:center;padding:25px;color:#aaa;border-top:1px solid #333;margin-top:25px}
+.notice{text-align:center;padding:20px;color:#aaa}
+@media(min-width:700px){.products{grid-template-columns:repeat(4,1fr);padding:25px;gap:20px}}
+</style>
+</head>
+<body>
+
+<header>
+<div class="logo">YAKOOT</div>
+<p>YAKOOT STORE — أناقة تليق بك</p>
+</header>
+
+<div class="hero">
+<h1>اكتشف مجموعتنا الجديدة</h1>
+<p>اختار ستايلك .. وخليك مميز</p>
+</div>
+
+<input id="search" class="search" placeholder="ابحث عن منتج..." oninput="renderProducts()">
+
+<div class="categories">
+<button onclick="setCategory('الكل')">الكل</button>
+<button onclick="setCategory('ترنجات')">ترنجات</button>
+<button onclick="setCategory('ملابس')">ملابس</button>
+<button onclick="setCategory('إكسسوارات')">إكسسوارات</button>
+</div>
+
+<div id="products" class="products"></div>
+
+<div class="cart" id="cart">
+<h2>🛒 سلة مشترياتك</h2>
+<div id="cartItems"></div>
+<div class="total" id="total">الإجمالي: 0 جنيه</div>
+
+<h3>بيانات الطلب</h3>
+<input id="customer" placeholder="اسم العميل">
+<input id="phone" placeholder="رقم الموبايل">
+<textarea id="address" placeholder="العنوان بالتفصيل"></textarea>
+<button onclick="checkout()" style="width:100%">إتمام الطلب عبر واتساب</button>
+</div>
+
+<footer>
+YAKOOT STORE<br>
+جميع الحقوق محفوظة © 2026
+</footer>
+
+<script>
+// إعداد اتصال Supabase
+const SUPABASE_URL = "https://tumleqkgitdkpyzocwdb.supabase.co";
+const SUPABASE_KEY = "sb_publishable_YaFFHtnuFFx6bin2RRjFtg_mqxTl9yM";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let products = [];
+let cart = JSON.parse(localStorage.getItem("yakoot_cart") || "[]");
+let category = "الكل";
+
+// تحميل المنتجات
+async function loadProducts(){
+  const box = document.getElementById("products");
+  box.innerHTML = '<div class="notice">جاري تحميل المنتجات...</div>';
+
+  const {data,error} = await db.from("products").select("*");
+
+  if(error){
+    console.log("Supabase:",error.message);
+    box.innerHTML = '<div class="notice">قاعدة البيانات متصلة بالواجهة، لكن جدول المنتجات أو صلاحيات القراءة تحتاج مراجعة.</div>';
+    return;
+  }
+
+  products = data || [];
+  renderProducts();
+}
+
+// عرض المنتجات
+function renderProducts(){
+  const search = document.getElementById("search").value.trim().toLowerCase();
+  const filtered = products.filter(p=>{
+    const name = (p.name || p.title || "").toLowerCase();
+    const cat = p.category || "";
+    return (category==="الكل" || cat===category) && name.includes(search);
+  });
+
+  const box = document.getElementById("products");
+
+  if(!filtered.length){
+    box.innerHTML='<div class="notice">لا توجد منتجات متاحة حالياً.</div>';
+    return;
+  }
+
+  box.innerHTML=filtered.map(p=>`
+    <div class="card">
+      <img src="${p.image_url || p.image || 'https://placehold.co/500x500/171717/d4b46a?text=YAKOOT'}"
+           alt="${p.name || p.title || 'YAKOOT'}">
+      <div class="info">
+        <h3>${p.name || p.title || "منتج"}</h3>
+        <div class="price">${p.price ?? 0} جنيه</div>
+        <button onclick="addToCart('${p.id}')">أضف للسلة</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function setCategory(c){
+  category=c;
+  renderProducts();
+}
+
+function addToCart(id){
+  const product=products.find(p=>String(p.id)===String(id));
+  if(!product)return;
+
+  const existing=cart.find(x=>String(x.id)===String(id));
+  if(existing)existing.qty++;
+  else cart.push({
+    id:product.id,
+    name:product.name || product.title || "منتج",
+    price:Number(product.price)||0,
+    qty:1
+  });
+
+  saveCart();
+}
+
+function saveCart(){
+  localStorage.setItem("yakoot_cart",JSON.stringify(cart));
+  renderCart();
+}
+
+function renderCart(){
+  const box=document.getElementById("cartItems");
+  if(!cart.length){
+    box.innerHTML='<p>السلة فارغة</p>';
+  }else{
+    box.innerHTML=cart.map((item,i)=>`
+      <div class="cart-item">
+        <div>${item.name}<br>${item.price} جنيه</div>
+        <div>
+          <button onclick="changeQty(${i},1)">+</button>
+          ${item.qty}
+          <button onclick="changeQty(${i},-1)">-</button>
+          <button onclick="removeItem(${i})">×</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  const total=cart.reduce((sum,item)=>sum+item.price*item.qty,0);
+  document.getElementById("total").innerText="الإجمالي: "+total+" جنيه";
+}
+
+function changeQty(i,n){
+  cart[i].qty+=n;
+  if(cart[i].qty<=0)cart.splice(i,1);
+  saveCart();
+}
+
+function removeItem(i){
+  cart.splice(i,1);
+  saveCart();
+}
+
+// إرسال الطلب واتساب
+function checkout(){
+  if(!cart.length){
+    alert("السلة فارغة");
+    return;
+  }
+
+  const name=document.getElementById("customer").value.trim();
+  const phone=document.getElementById("phone").value.trim();
+  const address=document.getElementById("address").value.trim();
+
+  if(!name||!phone||!address){
+    alert("من فضلك أكمل الاسم ورقم الهاتف والعنوان");
+    return;
+  }
+
+  let message="طلب جديد من متجر YAKOOT%0A%0A";
+  message+="الاسم: "+encodeURIComponent(name)+"%0A";
+  message+="الموبايل: "+encodeURIComponent(phone)+"%0A";
+  message+="العنوان: "+encodeURIComponent(address)+"%0A%0A";
+  message+="المنتجات:%0A";
+
+  cart.forEach(item=>{
+    message+=encodeURIComponent(item.name)+" × "+item.qty+
+    " = "+(item.price*item.qty)+" جنيه%0A";
+  });
+
+  const total=cart.reduce((sum,item)=>sum+item.price*item.qty,0);
+  message+="%0Aالإجمالي: "+total+" جنيه";
+
+  window.open("https://wa.me/201108110168?text="+message,"_blank");
+}
+
+renderCart();
+loadProducts();
+</script>
+</body>
+</html>
